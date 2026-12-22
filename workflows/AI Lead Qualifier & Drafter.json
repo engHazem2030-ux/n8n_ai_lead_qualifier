@@ -1,0 +1,473 @@
+{
+  "name": "AI Lead Qualifier & Drafter",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "website-lead",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -928,
+        -336
+      ],
+      "id": "b10c419e-f46f-4a9d-b4aa-a1d147ba8d17",
+      "name": "Website Lead Webhook",
+      "webhookId": "f8da4bae-1afb-4b5b-957d-62b540433493"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body || $input.first().json;\n\nconst cleanText = (val) => {\n  if (val === null || val === undefined) return '';\n  return String(val).replace(/\\s+/g, ' ').trim();\n};\n\nconst name = cleanText(raw.name || raw.full_name || raw.fullName);\nconst email = cleanText(raw.email).toLowerCase();\nconst company = cleanText(raw.company || raw.organization);\nconst phone = cleanText(raw.phone);\nconst message = cleanText(raw.message || raw.inquiry || raw.details);\nconst source = cleanText(raw.source || 'website_form');\n\nconst firstName = name ? name.split(' ')[0] : 'there';\nconst hasValidEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);\nconst leadId = 'LEAD-' + Date.now();\nconst receivedAt = new Date().toISOString();\n\nreturn [{\n  json: {\n    lead_id: leadId,\n    received_at: receivedAt,\n    name: name || 'Unknown',\n    first_name: firstName,\n    email,\n    has_valid_email: hasValidEmail,\n    company,\n    phone,\n    raw_message: message,\n    source\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -704,
+        -336
+      ],
+      "id": "560e1088-981e-4424-b8a3-7c83e24ea9c7",
+      "name": "Clean & Normalize Lead"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this incoming website lead and return ONLY a valid JSON object.\n\nLead Name: {{ $json.name }}\nFirst Name: {{ $json.first_name }}\nEmail: {{ $json.email }}\nCompany: {{ $json.company || 'Not provided' }}\nMessage: {{ $json.raw_message }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a careful B2B/service sales triage assistant. Analyze incoming website leads and respond ONLY with a single raw JSON object (no markdown fences, no extra text).\n\nStrict Grounding Rules:\n1. ONLY use facts explicitly stated in the lead's message. NEVER invent pricing, timelines, discounts, case studies, services not mentioned, or promises.\n2. Sort category into EXACTLY one of: \"hot\", \"warm\", \"cold\", or \"spam\".\n   - \"hot\": Clear buying intent, active project/budget, or urgent request to start/book.\n   - \"warm\": Genuine interest or specific service question, but timeline/budget is unclear or exploratory.\n   - \"cold\": Very vague inquiry, student/research query, or low-intent message.\n   - \"spam\": Unsolicited SEO/link-building pitches, crypto/casino promos, gibberish, or obvious bot submissions.\n3. Judge urgency as EXACTLY one of: \"high\", \"medium\", \"low\", or \"none\".\n4. Identify \"needed_service\" based strictly on the message (use \"None\" if spam).\n5. Write a concise 1-sentence \"summary\" and 1-sentence \"reason\" explaining the classification.\n6. For \"draft_reply\":\n   - If category is \"spam\", set \"draft_reply\" to an empty string \"\".\n   - Otherwise, write a natural, polite email reply addressed to the lead's first name that references ONE specific detail from their message and asks a clear next-step question. Do not include a subject line inside draft_reply.\n\nRequired JSON schema:\n{\n  \"category\": \"hot | warm | cold | spam\",\n  \"urgency\": \"high | medium | low | none\",\n  \"needed_service\": \"string\",\n  \"summary\": \"string\",\n  \"reason\": \"string\",\n  \"draft_reply\": \"string\"\n}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -480,
+        -336
+      ],
+      "id": "e419ec3e-0116-477b-a9d6-5067d68d038b",
+      "name": "Gemini Lead Qualifier",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -416,
+        -128
+      ],
+      "id": "2626d473-0570-4153-85c4-c113e47f8d52",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Clean & Normalize Lead').first().json;\nconst llmOut = $input.first().json;\n\nconst allowedCategories = ['hot', 'warm', 'cold', 'spam'];\nconst allowedUrgencies = ['high', 'medium', 'low', 'none'];\n\nlet parsed = null;\nlet fallbackUsed = false;\n\ntry {\n  let rawText = llmOut.text || llmOut.output || llmOut.response || '';\n  if (typeof rawText === 'object' && rawText !== null) {\n    parsed = rawText;\n  } else {\n    rawText = String(rawText).trim();\n    rawText = rawText.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n    const firstBrace = rawText.indexOf('{');\n    const lastBrace = rawText.lastIndexOf('}');\n    if (firstBrace !== -1 && lastBrace !== -1) {\n      rawText = rawText.slice(firstBrace, lastBrace + 1);\n    }\n    parsed = JSON.parse(rawText);\n  }\n} catch (err) {\n  fallbackUsed = true;\n  parsed = null;\n}\n\nlet category = parsed && typeof parsed.category === 'string'\n  ? parsed.category.trim().toLowerCase()\n  : '';\n\nif (!allowedCategories.includes(category)) {\n  category = 'warm';\n  fallbackUsed = true;\n}\n\nlet urgency = parsed && typeof parsed.urgency === 'string'\n  ? parsed.urgency.trim().toLowerCase()\n  : '';\n\nif (!allowedUrgencies.includes(urgency)) {\n  urgency = category === 'spam' ? 'none' : 'medium';\n}\n\nconst neededService = (parsed && typeof parsed.needed_service === 'string' && parsed.needed_service.trim())\n  ? parsed.needed_service.trim()\n  : (category === 'spam' ? 'None (Spam)' : 'General Inquiry');\n\nconst summary = (parsed && typeof parsed.summary === 'string' && parsed.summary.trim())\n  ? parsed.summary.trim()\n  : (lead.raw_message ? lead.raw_message.slice(0, 140) : 'No message details provided.');\n\nconst reason = (parsed && typeof parsed.reason === 'string' && parsed.reason.trim())\n  ? parsed.reason.trim()\n  : (fallbackUsed\n      ? 'Fallback to warm: AI output was missing or invalid; flagged for human review.'\n      : 'Classified based on message intent and urgency.');\n\nlet draftReply = '';\nif (category !== 'spam') {\n  if (parsed && typeof parsed.draft_reply === 'string' && parsed.draft_reply.trim()) {\n    draftReply = parsed.draft_reply.trim();\n  } else {\n    fallbackUsed = true;\n    const greetingName = lead.first_name || 'there';\n    const snippet = lead.raw_message\n      ? `regarding \"${lead.raw_message.slice(0, 80)}${lead.raw_message.length > 80 ? '...' : ''}\"`\n      : 'about your inquiry';\n    draftReply = `Hi ${greetingName},\\n\\nThank you for reaching out ${snippet}. I have reviewed your message and would be glad to discuss the next steps with you.\\n\\nWhat time works best for a quick call or reply?\\n\\nBest regards,`;\n  }\n}\n\nreturn [{\n  json: {\n    ...lead,\n    category,\n    urgency,\n    needed_service: neededService,\n    summary,\n    reason,\n    draft_reply: draftReply,\n    fallback_used: fallbackUsed\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -128,
+        -336
+      ],
+      "id": "7dcbcc64-feb0-46d0-adb1-c767257d9d0f",
+      "name": "Validate & Enforce Fallback"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "All_Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        96,
+        -336
+      ],
+      "id": "dded3181-a570-4f33-aa6b-6c828b9fbd4d",
+      "name": "Save to all leads sheet"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f9d147e6-d151-44eb-87da-5cf0c586a174",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "99dcd6c6-f9a9-4fac-8c2d-dd5e1ba4cdbb",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "6f8b92a1-2e44-41c8-b91e-1d0c3a44b2f1",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "warm_or_cold"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "34ea2cd6-76c9-4a28-ae61-10a29e8870c0",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "spam",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "spam"
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        320,
+        -352
+      ],
+      "id": "8a0c0615-9123-4501-9078-62be445c71cd",
+      "name": "Route by category"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hot_Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        544,
+        -448
+      ],
+      "id": "3cdfae2d-1068-41ea-bb00-717f3c001d92",
+      "name": "Copy to hot lead sheets"
+    },
+    {
+      "parameters": {
+        "sendTo": "sales@yourdomain.com",
+        "subject": "={{ \"🔥 HOT LEAD: \" + $json.name + \" - \" + $json.needed_service }}",
+        "emailType": "text",
+        "message": "=New HOT Lead Detected!\n\nName: {{ $json.name }}\nCompany: {{ $json.company || 'Not provided' }}\nEmail: {{ $json.email }}\nPhone: {{ $json.phone || 'Not provided' }}\nUrgency: {{ $json.urgency }}\nNeeded Service: {{ $json.needed_service }}\n\nSummary:\n{{ $json.summary }}\n\nWhy it's HOT:\n{{ $json.reason }}\n\nOriginal Message:\n\"{{ $json.raw_message }}\"\n\nNext Step:\n{{ $json.has_valid_email ? 'A personalized reply draft is waiting in your Gmail Drafts folder for review.' : 'Warning: Email format looked invalid, so no draft was created. Follow up manually.' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        784,
+        -576
+      ],
+      "id": "0212f6fd-3a3a-4487-bbd7-ef51598fc058",
+      "name": "Send Hot Lead Alert",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2ed38833-0947-4cf5-8293-c48928d25fff",
+              "leftValue": "={{ $json.has_valid_email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "ade961f7-20c6-408c-bba7-2b6b4df88247",
+              "leftValue": "={{ $json.draft_reply }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        784,
+        -352
+      ],
+      "id": "8eb19024-cd26-442d-8c28-2fcc6c9d4475",
+      "name": "Check valid email"
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ \"Re: Your inquiry about \" + $json.needed_service }}",
+        "emailType": "text",
+        "message": "={{ $json.draft_reply }}",
+        "options": {
+          "sendTo": "={{ $json.email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        -352
+      ],
+      "id": "b7c90cf1-18fb-4611-911f-16c945e9ce81",
+      "name": "Create gmail draft"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        544,
+        -144
+      ],
+      "id": "cd54ec59-cdee-43b5-b8d7-49ff231ab428",
+      "name": "Stop (Spam Ignored)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Website Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clean & Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean & Normalize Lead": {
+      "main": [
+        [
+          {
+            "node": "Gemini Lead Qualifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Gemini Lead Qualifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Lead Qualifier": {
+      "main": [
+        [
+          {
+            "node": "Validate & Enforce Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Enforce Fallback": {
+      "main": [
+        [
+          {
+            "node": "Save to all leads sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to all leads sheet": {
+      "main": [
+        [
+          {
+            "node": "Route by category",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by category": {
+      "main": [
+        [
+          {
+            "node": "Copy to hot lead sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check valid email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop (Spam Ignored)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copy to hot lead sheets": {
+      "main": [
+        [
+          {
+            "node": "Send Hot Lead Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check valid email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check valid email": {
+      "main": [
+        [
+          {
+            "node": "Create gmail draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

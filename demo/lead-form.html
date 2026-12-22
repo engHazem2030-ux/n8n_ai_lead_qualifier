@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Start a Project — AI Lead Intake Demo</title>
+    <style>
+      :root {
+        --bg: #090d16;
+        --surface: #111827;
+        --surface-soft: #172033;
+        --border: rgba(148, 163, 184, 0.16);
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --cyan: #22d3ee;
+        --purple: #a855f7;
+        --success: #34d399;
+        --error: #f87171;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family:
+          "Segoe UI",
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background:
+          radial-gradient(
+            circle at 15% 15%,
+            rgba(168, 85, 247, 0.14),
+            transparent 40%
+          ),
+          radial-gradient(
+            circle at 85% 85%,
+            rgba(34, 211, 238, 0.12),
+            transparent 40%
+          ),
+          var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 28px 16px;
+        line-height: 1.5;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 600px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 32px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        color: var(--cyan);
+        background: rgba(34, 211, 238, 0.09);
+        border: 1px solid rgba(34, 211, 238, 0.25);
+        padding: 5px 12px;
+        border-radius: 999px;
+        margin-bottom: 14px;
+      }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--cyan);
+        box-shadow: 0 0 8px var(--cyan);
+      }
+
+      h1 {
+        font-size: 26px;
+        font-weight: 700;
+        margin-bottom: 8px;
+      }
+
+      .subtitle {
+        color: var(--muted);
+        font-size: 14px;
+        margin-bottom: 26px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+
+      @media (max-width: 540px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .card {
+          padding: 22px;
+        }
+      }
+
+      .field {
+        margin-bottom: 16px;
+      }
+
+      label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: #cbd5e1;
+        margin-bottom: 6px;
+      }
+
+      .optional {
+        color: var(--muted);
+        font-weight: 400;
+        font-size: 12px;
+      }
+
+      input,
+      textarea {
+        width: 100%;
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 11px 14px;
+        color: var(--text);
+        font-size: 14px;
+        font-family: inherit;
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+      }
+
+      input:focus,
+      textarea:focus {
+        outline: none;
+        border-color: var(--cyan);
+        box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14);
+      }
+
+      textarea {
+        min-height: 115px;
+        resize: vertical;
+      }
+
+      .submit-btn {
+        width: 100%;
+        border: none;
+        border-radius: 11px;
+        padding: 13px 18px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #060911;
+        background: linear-gradient(135deg, var(--cyan), var(--purple));
+        cursor: pointer;
+        transition:
+          transform 0.15s,
+          opacity 0.2s;
+        margin-top: 4px;
+      }
+
+      .submit-btn:hover {
+        opacity: 0.93;
+        transform: translateY(-1px);
+      }
+      .submit-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      .status {
+        margin-top: 16px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        font-size: 13.5px;
+        display: none;
+      }
+
+      .status.success {
+        display: block;
+        background: rgba(52, 211, 153, 0.1);
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        color: #a7f3d0;
+      }
+
+      .status.error {
+        display: block;
+        background: rgba(248, 113, 113, 0.1);
+        border: 1px solid rgba(248, 113, 113, 0.35);
+        color: #fecaca;
+      }
+
+      /* Collapsible Demo Bar */
+      details.demo-panel {
+        margin-top: 16px;
+        background: rgba(17, 24, 39, 0.72);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 12px 16px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      details.demo-panel summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: #cbd5e1;
+        user-select: none;
+      }
+
+      .demo-body {
+        margin-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .mode-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .chip {
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 6px 11px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        cursor: pointer;
+        transition:
+          border-color 0.2s,
+          background 0.2s;
+      }
+
+      .chip:hover {
+        border-color: var(--purple);
+      }
+      .chip.active {
+        border-color: var(--cyan);
+        background: rgba(34, 211, 238, 0.12);
+        color: var(--cyan);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <div class="badge"><span class="dot"></span> AI Automation Inquiry</div>
+        <h1>Tell us about your project</h1>
+        <p class="subtitle">
+          Share what you want to automate and our team will review your inquiry
+          shortly.
+        </p>
+
+        <form id="leadForm">
+          <div class="grid">
+            <div class="field">
+              <label for="name">Full Name</label>
+              <input
+                id="name"
+                name="name"
+                type="text"
+                placeholder="Sarah Jenkins"
+                required
+              />
+            </div>
+            <div class="field">
+              <label for="email">Work Email</label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="sarah@company.com"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="grid">
+            <div class="field">
+              <label for="company"
+                >Company <span class="optional">(optional)</span></label
+              >
+              <input
+                id="company"
+                name="company"
+                type="text"
+                placeholder="Northstar Logistics"
+              />
+            </div>
+            <div class="field">
+              <label for="phone"
+                >Phone <span class="optional">(optional)</span></label
+              >
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                placeholder="+1 555 0199"
+              />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="message">Project Details</label>
+            <textarea
+              id="message"
+              name="message"
+              placeholder="Describe your workflow, goals, and timeline..."
+              required
+            ></textarea>
+          </div>
+
+          <button type="submit" class="submit-btn" id="submitBtn">
+            Send Inquiry
+          </button>
+          <div id="statusBox" class="status"></div>
+        </form>
+      </div>
+
+      <!-- Demo Controls (collapse during client recording if you want a pure contact form look) -->
+      <details class="demo-panel" open>
+        <summary>⚙️ Demo Controls (Webhook URL & Quick-Fill Samples)</summary>
+        <div class="demo-body">
+          <div>
+            <label for="webhookUrl">n8n Webhook URL</label>
+            <input
+              id="webhookUrl"
+              type="url"
+              value="http://localhost:5678/webhook-test/website-lead"
+            />
+          </div>
+
+          <div class="mode-row">
+            <button type="button" class="chip active" id="btnTestMode">
+              Test URL (/webhook-test)
+            </button>
+            <button type="button" class="chip" id="btnProdMode">
+              Production URL (/webhook)
+            </button>
+          </div>
+
+          <div>
+            <label>Quick-Fill Test Leads</label>
+            <div class="mode-row">
+              <button type="button" class="chip" data-sample="hot">
+                🔥 Hot Lead
+              </button>
+              <button type="button" class="chip" data-sample="warm">
+                🌤️ Warm Lead
+              </button>
+              <button type="button" class="chip" data-sample="cold">
+                ❄️ Cold Lead
+              </button>
+              <button type="button" class="chip" data-sample="spam">
+                🚫 Spam
+              </button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <script>
+      const form = document.getElementById("leadForm");
+      const submitBtn = document.getElementById("submitBtn");
+      const statusBox = document.getElementById("statusBox");
+      const webhookInput = document.getElementById("webhookUrl");
+      const btnTestMode = document.getElementById("btnTestMode");
+      const btnProdMode = document.getElementById("btnProdMode");
+
+      const samples = {
+        hot: {
+          name: "Sarah Jenkins",
+          email: "sarah.jenkins@example.com",
+          company: "Northstar Logistics",
+          phone: "+1-555-0142",
+          message:
+            "Hi, we need an automated WhatsApp and Google Sheets order-tracking workflow built before next Friday. Budget is $1,200 - can we hop on a call today?",
+        },
+        warm: {
+          name: "Omar Hassan",
+          email: "omar.h@example.com",
+          company: "BrightClinic",
+          phone: "",
+          message:
+            "Hello, we are exploring ways to automate appointment reminders for our dental clinic next quarter. Could you share how your automation setup works?",
+        },
+        cold: {
+          name: "Alex Rivera",
+          email: "alex.student@example.com",
+          company: "",
+          phone: "",
+          message:
+            "Hey, I am writing a university report on AI tools for small businesses and just browsing different agency websites.",
+        },
+        spam: {
+          name: "SEO Booster Pro",
+          email: "links@spammy-backlinks-promo.example",
+          company: "TopRank SEO",
+          phone: "",
+          message:
+            "GUARANTEED #1 GOOGLE RANKING IN 24 HOURS! Buy 5,000 DA90 backlinks now at 80% discount!!!",
+        },
+      };
+
+      btnTestMode.addEventListener("click", () => {
+        webhookInput.value = "http://localhost:5678/webhook-test/website-lead";
+        btnTestMode.classList.add("active");
+        btnProdMode.classList.remove("active");
+      });
+
+      btnProdMode.addEventListener("click", () => {
+        webhookInput.value = "http://localhost:5678/webhook/website-lead";
+        btnProdMode.classList.add("active");
+        btnTestMode.classList.remove("active");
+      });
+
+      document.querySelectorAll("[data-sample]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const s = samples[btn.dataset.sample];
+          document.getElementById("name").value = s.name;
+          document.getElementById("email").value = s.email;
+          document.getElementById("company").value = s.company;
+          document.getElementById("phone").value = s.phone;
+          document.getElementById("message").value = s.message;
+          statusBox.className = "status";
+        });
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Sending...";
+        statusBox.className = "status";
+
+        const payload = {
+          name: document.getElementById("name").value,
+          email: document.getElementById("email").value,
+          company: document.getElementById("company").value,
+          phone: document.getElementById("phone").value,
+          message: document.getElementById("message").value,
+          source: "website_form",
+        };
+
+        try {
+          const res = await fetch(webhookInput.value.trim(), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+
+          if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(`HTTP ${res.status}: ${errText}`);
+          }
+
+          statusBox.className = "status success";
+          statusBox.textContent =
+            "Inquiry sent! Check Google Sheets and Gmail Drafts to see the AI qualification result.";
+          form.reset();
+        } catch (err) {
+          statusBox.className = "status error";
+          if (err.message.includes("404")) {
+            statusBox.textContent =
+              "Webhook not listening (404). Click 'Execute workflow' in n8n for Test URL, or switch the workflow to Active for Production URL.";
+          } else {
+            statusBox.textContent =
+              "Connection failed. Make sure n8n is running on localhost:5678 and Allowed Origins (CORS) is set to '*' in the Webhook node.";
+          }
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Send Inquiry";
+        }
+      });
+    </script>
+  </body>
+</html>
